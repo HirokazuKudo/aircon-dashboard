@@ -465,15 +465,7 @@
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="power-row">
-        <div>
-          <div class="power-label" style="font-size:14px;">内部クリーン</div>
-          <div class="power-sub">運転停止後の内部乾燥</div>
-        </div>
-        <button class="switch" id="cleanSwitch"></button>
-      </div>
-    </div>
+    <p class="history-note" style="margin-top:-4px;">内部クリーンは操作可能な各コマンドの送信時に常にONで送られます(ここでの個別操作は不要です)。</p>
 
     <div class="card">
       <div class="card-title">タイマー</div>
@@ -735,16 +727,6 @@ document.querySelectorAll('.dry-btn').forEach(btn => {
   });
 });
 
-// 内部クリーン
-let cleanOn = false;
-document.getElementById('cleanSwitch').addEventListener('click', () => {
-  cleanOn = !cleanOn;
-  document.getElementById('cleanSwitch').classList.toggle('on', cleanOn);
-  lastLocalActionTime = Date.now();
-  publish({ clean: cleanOn });
-  showToast(cleanOn ? '内部クリーンONを送信しました' : '内部クリーンOFFを送信しました');
-});
-
 // タイマー
 let timerType = 'on';
 let timerHours = 4.0;
@@ -865,10 +847,6 @@ function connectMqtt(username, password) {
           document.querySelectorAll('.vane-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.vane === vaneKey);
           });
-        }
-        if (typeof data.clean === 'boolean') {
-          cleanOn = data.clean;
-          document.getElementById('cleanSwitch').classList.toggle('on', cleanOn);
         }
         if (typeof data.dryLevel === 'string') {
           document.querySelectorAll('.dry-btn').forEach(b => {
