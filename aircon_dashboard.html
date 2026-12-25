@@ -5,31 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="エアコン">
+<meta name="theme-color" content="#12151a">
 <title>エアコン</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.4/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <style>
   :root {
     --bg: #12151a;
     --bg-soft: #1a1e25;
-    --line: #262b33;
+    --line: #313742;
     --ink: #eef0f3;
-    --ink-dim: #8a93a3;
+    --ink-dim: #a3abb9;
     --cool: #5ec8d8;
     --heat: #e8a33d;
     --dry: #9b8ce0;
     --off: #4a5160;
-    --danger: #d8685e;
+    --danger: #ee8a81;
     --accent: var(--cool);
     --radius: 20px;
     font-size: 16px;
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
 
   html, body {
     margin: 0;
-    height: 100%;
+    min-height: 100%;
     background: var(--bg);
     color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
@@ -38,240 +44,279 @@
   }
 
   body {
-    display: flex;
-    flex-direction: column;
     min-height: 100dvh;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
     transition: background 900ms ease;
   }
 
-  body.mode-heat { background: radial-gradient(ellipse at 50% -10%, #2a2015 0%, var(--bg) 55%); }
-  body.mode-cool { background: radial-gradient(ellipse at 50% -10%, #12252a 0%, var(--bg) 55%); }
-  body.mode-dry  { background: radial-gradient(ellipse at 50% -10%, #201f2c 0%, var(--bg) 55%); }
+  body.mode-heat { --accent: var(--heat); background: radial-gradient(ellipse at 50% -10%, #2a2015 0%, var(--bg) 55%) no-repeat var(--bg); }
+  body.mode-cool { --accent: var(--cool); background: radial-gradient(ellipse at 50% -10%, #12252a 0%, var(--bg) 55%) no-repeat var(--bg); }
+  body.mode-dry  { --accent: var(--dry);  background: radial-gradient(ellipse at 50% -10%, #201f2c 0%, var(--bg) 55%) no-repeat var(--bg); }
+
+  button { font-family: inherit; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    transition: opacity 250ms ease;
+  }
+  fieldset:disabled { opacity: 0.4; }
+  fieldset:disabled button { cursor: not-allowed; }
+
+  /* ---- 全体の配置 ---- */
+  header, .layout {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+  }
 
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 18px 22px 6px;
+    gap: 10px;
+    padding: 10px 18px 8px;
   }
 
-  .brand {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--ink-dim);
-  }
+  .brand { font-size: 17px; font-weight: 700; }
 
   .conn {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    margin-top: 2px;
+    font-size: 13px;
     color: var(--ink-dim);
   }
-
   .conn-dot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--danger);
     transition: background 300ms ease;
   }
   .conn-dot.live { background: #6fd18c; }
 
-  main {
-    flex: 1;
+  .header-actions { display: flex; gap: 8px; }
+
+  .icon-btn {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--bg-soft);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .icon-btn:active { background: #232833; }
+
+  main, .side {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 6px 18px 24px;
-    max-width: 480px;
-    width: 100%;
-    margin: 0 auto;
+    gap: 12px;
   }
+  main { padding: 4px 18px 24px; }
 
-  .room-card {
-    background: var(--bg-soft);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 28px 24px;
-    text-align: center;
-  }
-
-  .room-label {
-    font-size: 13px;
-    color: var(--ink-dim);
-    letter-spacing: 0.04em;
-  }
-
-  .room-temp {
-    font-size: 68px;
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-    margin-top: 4px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .room-temp span { font-size: 32px; font-weight: 500; color: var(--ink-dim); }
-
-  .room-sub {
-    margin-top: 8px;
+  .offline-banner {
+    background: rgba(238,138,129,0.12);
+    border: 1px solid var(--danger);
+    border-radius: 14px;
+    padding: 12px 14px;
     font-size: 14px;
-    color: var(--ink-dim);
+    line-height: 1.5;
   }
+  .offline-banner strong { display: block; color: var(--danger); }
 
-  .room-updated {
-    margin-top: 10px;
-    font-size: 11px;
-    color: #565d6b;
-  }
-  .room-updated.stale { color: var(--danger); }
-
-  .card {
+  .card, .room-card {
     background: var(--bg-soft);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 20px;
+    padding: 18px;
   }
 
   .card-title {
-    font-size: 12px;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--ink-dim);
-    letter-spacing: 0.05em;
     margin-bottom: 12px;
   }
 
+  /* ---- 室温 ---- */
+  .room-card { text-align: center; }
+  .room-label { font-size: 14px; color: var(--ink-dim); }
+  .room-temp {
+    font-size: 64px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .room-temp span { font-size: 30px; font-weight: 500; color: var(--ink-dim); }
+  .room-sub { margin-top: 4px; font-size: 16px; }
+  .room-updated { margin-top: 6px; font-size: 13px; color: var(--ink-dim); }
+  .room-updated.stale { color: var(--danger); }
+
+  /* ---- 操作 ---- */
   .power-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
   }
-
   .power-label { font-size: 16px; font-weight: 600; }
-  .power-sub { font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
+  .power-sub { font-size: 13px; color: var(--ink-dim); margin-top: 2px; }
 
   .switch {
     position: relative;
-    width: 56px;
-    height: 32px;
+    width: 64px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: 5px 0;
     border-radius: 20px;
     background: var(--off);
-    border: none;
-    cursor: pointer;
     transition: background 250ms ease;
-    flex-shrink: 0;
   }
   .switch::after {
     content: "";
     position: absolute;
-    top: 3px; left: 3px;
-    width: 26px; height: 26px;
+    top: 8px; left: 3px;
+    width: 28px; height: 28px;
     border-radius: 50%;
     background: #fff;
     transition: transform 250ms ease;
   }
-  .switch.on { background: var(--accent); }
-  .switch.on::after { transform: translateX(24px); }
+  .switch.on::before { background: var(--accent); }
+  .switch.on::after { transform: translateX(30px); }
 
-  .mode-row {
-    display: flex;
-    gap: 8px;
-    margin-top: 16px;
-  }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row.wrap { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .control-gap { margin-top: 14px; }
 
-  .mode-btn, .pill-btn {
+  .pill-btn {
     flex: 1;
-    padding: 12px 0;
+    min-height: 46px;
+    padding: 0 4px;
     border-radius: 14px;
     border: 1px solid var(--line);
     background: transparent;
     color: var(--ink-dim);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 200ms ease;
+    transition: background 200ms ease, border-color 200ms ease, color 200ms ease;
   }
-  .mode-btn.active[data-mode="cool"] { background: rgba(94,200,216,0.16); border-color: var(--cool); color: var(--cool); }
-  .mode-btn.active[data-mode="heat"] { background: rgba(232,163,61,0.16); border-color: var(--heat); color: var(--heat); }
-  .mode-btn.active[data-mode="dry"]  { background: rgba(155,140,224,0.16); border-color: var(--dry); color: var(--dry); }
-
-  .fan-btn.active, .vane-btn.active, .dry-btn.active, .timer-type-btn.active {
-    background: rgba(94,200,216,0.16);
-    border-color: var(--cool);
-    color: var(--cool);
-  }
+  .pill-btn.active { background: rgba(94,200,216,0.16); border-color: var(--cool); color: var(--cool); }
+  .pill-btn.active[data-mode="heat"] { background: rgba(232,163,61,0.16); border-color: var(--heat); color: var(--heat); }
+  .pill-btn.active[data-mode="dry"],
+  .pill-btn.active[data-dry] { background: rgba(155,140,224,0.16); border-color: var(--dry); color: #b9adf0; }
 
   .temp-row {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 28px;
-    margin-top: 18px;
+    gap: 24px;
+    margin-top: 14px;
   }
-
   .temp-step {
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
     border: 1px solid var(--line);
     background: var(--bg);
     color: var(--ink);
-    font-size: 22px;
+    font-size: 24px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
   }
   .temp-step:active { background: #232833; }
-
   .temp-value {
     font-size: 44px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    min-width: 110px;
+    min-width: 116px;
     text-align: center;
   }
   .temp-value span { font-size: 20px; color: var(--ink-dim); font-weight: 500; }
 
-  .powerful-row {
+  .powerful-row { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+  /* ---- タイマー ---- */
+  .timer-card { padding: 0; }
+  .timer-toggle {
+    width: 100%;
+    min-height: 60px;
+    padding: 10px 18px;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
+    gap: 12px;
+    cursor: pointer;
+  }
+  .timer-summary.set { color: var(--accent); }
+  .chevron { color: var(--ink-dim); transition: transform 200ms ease; }
+  .timer-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+  .timer-body { padding: 4px 18px 18px; }
+
+  .primary-btn {
+    width: 100%;
+    min-height: 48px;
+    background: var(--cool);
+    color: #0c1216;
+    border: none;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
   }
 
-  .note {
-    font-size: 12px;
-    color: #565d6b;
-    line-height: 1.6;
-    padding: 0 4px;
-  }
+  .note { margin: 0; padding: 0 4px; font-size: 13px; line-height: 1.6; color: var(--ink-dim); }
 
   .toast {
     position: fixed;
-    bottom: 24px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
     left: 50%;
+    width: max-content;
+    max-width: calc(100vw - 32px);
     transform: translateX(-50%) translateY(20px);
-    background: #232833;
+    background: #2b313d;
     color: var(--ink);
-    padding: 10px 18px;
+    padding: 12px 18px;
     border-radius: 12px;
-    font-size: 13px;
+    font-size: 14px;
     opacity: 0;
     transition: all 250ms ease;
     pointer-events: none;
     border: 1px solid var(--line);
+    z-index: 30;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  @media (prefers-reduced-motion: reduce) {
-    * { transition: none !important; }
-  }
-
+  /* ---- ログイン ---- */
   .login-overlay {
     position: fixed;
     inset: 0;
@@ -280,9 +325,9 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    z-index: 10;
+    z-index: 40;
   }
-
+  .login-overlay.hidden { display: none; }
   .login-form {
     width: 100%;
     max-width: 340px;
@@ -291,20 +336,8 @@
     border-radius: var(--radius);
     padding: 28px 24px;
   }
-
-  .login-title {
-    font-size: 17px;
-    font-weight: 700;
-    margin-bottom: 4px;
-  }
-
-  .login-sub {
-    font-size: 12px;
-    color: var(--ink-dim);
-    margin-bottom: 20px;
-    line-height: 1.6;
-  }
-
+  .login-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .login-sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 20px; line-height: 1.6; }
   .login-form input {
     width: 100%;
     background: var(--bg);
@@ -312,46 +345,13 @@
     border-radius: 12px;
     padding: 13px 14px;
     color: var(--ink);
-    font-size: 15px;
+    font-size: 16px; /* 16px未満だとiPhoneで入力時に画面が拡大される */
     margin-bottom: 10px;
   }
-  .login-form input:focus { outline: none; border-color: var(--cool); }
+  .login-error { font-size: 13px; color: var(--danger); margin-top: 10px; min-height: 16px; }
 
-  .login-form button {
-    width: 100%;
-    background: var(--cool);
-    color: #0c1216;
-    border: none;
-    border-radius: 12px;
-    padding: 13px 0;
-    font-size: 15px;
-    font-weight: 700;
-    margin-top: 4px;
-    cursor: pointer;
-  }
-
-  .login-error {
-    font-size: 12px;
-    color: var(--danger);
-    margin-top: 10px;
-    min-height: 14px;
-  }
-
-  .icon-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--bg-soft);
-    color: var(--ink-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  .icon-btn:active { background: #232833; }
-
-  .history-overlay {
+  /* ---- 設定・グラフ(スマホでは全画面、PCでは横に並べる) ---- */
+  .panel {
     position: fixed;
     inset: 0;
     background: var(--bg);
@@ -360,30 +360,31 @@
     flex-direction: column;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
   }
-  .history-overlay.hidden { display: none; }
-  .login-overlay.hidden { display: none; }
-
-  .history-header {
+  .panel.hidden { display: none; }
+  .panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 18px 20px 8px;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 12px 18px 8px;
   }
-
-  .history-title { font-size: 16px; font-weight: 700; }
-
-  .history-body {
+  .panel-title { font-size: 17px; font-weight: 700; }
+  .panel-body {
     flex: 1;
-    padding: 8px 16px 20px;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    max-width: 480px;
+    gap: 12px;
     width: 100%;
+    max-width: 480px;
     margin: 0 auto;
-    min-height: 0;
+    padding: 6px 18px 20px;
   }
-
-  .history-chart-card {
+  .panel-body fieldset { display: flex; flex-direction: column; gap: 12px; }
+  .chart-card {
     background: var(--bg-soft);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -393,11 +394,39 @@
     position: relative;
   }
 
-  .history-note {
-    font-size: 12px;
-    color: #565d6b;
-    line-height: 1.6;
-    padding: 14px 6px 0;
+  @media (hover: hover) {
+    .pill-btn:enabled:not(.active):hover, .icon-btn:hover, .temp-step:enabled:hover { border-color: var(--ink-dim); color: var(--ink); }
+    .primary-btn:enabled:hover { filter: brightness(1.08); }
+  }
+
+  @media (min-width: 900px) {
+    header, .layout { max-width: 1080px; }
+    header { padding: 20px 24px 12px; }
+    .header-actions { display: none; }
+    .layout {
+      display: grid;
+      grid-template-columns: 400px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+      padding: 0 24px 32px;
+    }
+    main { padding: 0; }
+    .side { gap: 20px; }
+    .panel, .panel.hidden {
+      position: static;
+      display: flex;
+      background: transparent;
+      z-index: auto;
+      padding: 0;
+    }
+    .panel-header { max-width: none; padding: 0 4px 10px; }
+    .panel-close, .panel .offline-banner { display: none; }
+    .panel-body { max-width: none; padding: 0; overflow: visible; }
+    .chart-card { flex: none; height: 270px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
   }
 </style>
 </head>
@@ -407,147 +436,164 @@
   <form class="login-form" id="loginForm" autocomplete="on">
     <div class="login-title">MQTTブローカーに接続</div>
     <div class="login-sub">認証情報はこのページのコードには含まれていません。初回入力後、Safariに保存すれば次回から自動入力できます。</div>
-    <input type="text" id="loginUser" name="username" placeholder="Username" autocomplete="username" required>
-    <input type="password" id="loginPass" name="password" placeholder="Password" autocomplete="current-password" required>
-    <button type="submit">接続する</button>
-    <div class="login-error" id="loginError"></div>
+    <input type="text" id="loginUser" name="username" placeholder="Username" aria-label="ユーザー名" autocomplete="username" autocapitalize="none" required>
+    <input type="password" id="loginPass" name="password" placeholder="Password" aria-label="パスワード" autocomplete="current-password" required>
+    <button type="submit" class="primary-btn">接続する</button>
+    <div class="login-error" id="loginError" role="alert"></div>
   </form>
 </div>
 
 <header>
-  <div class="brand">エアコン</div>
-  <div style="display:flex; align-items:center; gap:10px;">
+  <div>
+    <div class="brand">エアコン</div>
     <div class="conn"><span class="conn-dot" id="connDot"></span><span id="connText">未接続</span></div>
-    <button class="icon-btn" id="advancedBtn" aria-label="詳細設定を開く">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" id="advancedBtn">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>
+      風の設定
     </button>
-    <button class="icon-btn" id="historyBtn" aria-label="温湿度の推移を見る">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="14 7 21 7 21 14"/></svg>
+    <button class="icon-btn" id="historyBtn">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="14 7 21 7 21 14"/></svg>
+      グラフ
     </button>
   </div>
 </header>
 
-<div class="history-overlay hidden" id="advancedOverlay">
-  <div class="history-header">
-    <div class="history-title">詳細設定</div>
-    <button class="icon-btn" id="advancedClose" aria-label="閉じる">✕</button>
-  </div>
-  <div class="history-body" style="overflow-y:auto;">
+<div class="layout">
+  <main>
+    <div class="offline-banner" role="status" hidden></div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-title">風速</div>
-      <div class="mode-row" id="fanRow">
-        <button class="pill-btn fan-btn" data-fan="auto">自動</button>
-        <button class="pill-btn fan-btn" data-fan="low">弱</button>
-        <button class="pill-btn fan-btn" data-fan="medium">中</button>
-        <button class="pill-btn fan-btn" data-fan="high">強</button>
-      </div>
+    <div class="room-card">
+      <div class="room-label">部屋の温度</div>
+      <div class="room-temp" id="roomTemp">--<span>℃</span></div>
+      <div class="room-sub" id="roomHum">湿度 --%</div>
+      <div class="room-updated" id="roomUpdated">データ待機中</div>
     </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-title">風向(上下)</div>
-      <div class="mode-row" id="vaneRow" style="flex-wrap:wrap; row-gap:8px;">
-        <button class="pill-btn vane-btn" data-vane="auto" style="flex:1 1 30%;">自動</button>
-        <button class="pill-btn vane-btn" data-vane="1" style="flex:1 1 30%;">上</button>
-        <button class="pill-btn vane-btn" data-vane="2" style="flex:1 1 30%;">やや上</button>
-        <button class="pill-btn vane-btn" data-vane="3" style="flex:1 1 30%;">中央</button>
-        <button class="pill-btn vane-btn" data-vane="4" style="flex:1 1 30%;">やや下</button>
-        <button class="pill-btn vane-btn" data-vane="5" style="flex:1 1 30%;">下</button>
-        <button class="pill-btn vane-btn" data-vane="swing" style="flex:1 1 30%;">スイング</button>
-      </div>
-    </div>
+    <fieldset class="controls" aria-label="エアコンの操作" disabled>
+      <div class="card">
+        <div class="power-row">
+          <div>
+            <div class="power-label">電源</div>
+            <div class="power-sub" id="powerSub">オフ</div>
+          </div>
+          <button class="switch" id="powerSwitch" role="switch" aria-checked="false" aria-label="電源"></button>
+        </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-title">除湿の強さ(除湿運転中のみ有効)</div>
-      <div class="mode-row" id="dryRow">
-        <button class="pill-btn dry-btn" data-dry="weak">弱</button>
-        <button class="pill-btn dry-btn" data-dry="standard">標準</button>
-        <button class="pill-btn dry-btn" data-dry="strong">強</button>
-      </div>
-    </div>
+        <div class="btn-row control-gap">
+          <button class="pill-btn mode-btn" data-mode="cool">冷房</button>
+          <button class="pill-btn mode-btn" data-mode="heat">暖房</button>
+          <button class="pill-btn mode-btn" data-mode="dry">除湿</button>
+        </div>
 
-    <p class="history-note" style="margin-top:-4px;">内部クリーンは操作可能な各コマンドの送信時に常にONで送られます(ここでの個別操作は不要です)。</p>
+        <div class="control-gap" id="dryLevelBox" hidden>
+          <div class="card-title" style="margin-bottom:8px;">除湿の強さ</div>
+          <div class="btn-row">
+            <button class="pill-btn dry-btn" data-dry="weak">弱</button>
+            <button class="pill-btn dry-btn" data-dry="standard">標準</button>
+            <button class="pill-btn dry-btn" data-dry="strong">強</button>
+          </div>
+        </div>
 
-    <div class="card">
-      <div class="card-title">タイマー</div>
-      <div class="mode-row" id="timerTypeRow">
-        <button class="pill-btn timer-type-btn" data-timertype="on">入</button>
-        <button class="pill-btn timer-type-btn" data-timertype="off">切</button>
-        <button class="pill-btn timer-type-btn" data-timertype="disable">解除</button>
-      </div>
-      <div class="temp-row" id="timerHoursRow">
-        <button class="temp-step" id="timerHoursDown">−</button>
-        <div class="temp-value" id="timerHoursValue">4.0<span>h</span></div>
-        <button class="temp-step" id="timerHoursUp">＋</button>
-      </div>
-      <button id="timerApplyBtn" style="width:100%; margin-top:14px; background:var(--cool); color:#0c1216; border:none; border-radius:12px; padding:13px 0; font-size:15px; font-weight:700; cursor:pointer;">タイマーを設定</button>
-    </div>
+        <div class="temp-row">
+          <button class="temp-step" id="tempDown" aria-label="設定温度を下げる">−</button>
+          <div class="temp-value" id="tempValue">26<span>℃</span></div>
+          <button class="temp-step" id="tempUp" aria-label="設定温度を上げる">＋</button>
+        </div>
 
+        <div class="power-row powerful-row">
+          <div>
+            <div class="power-label">パワフル運転</div>
+            <div class="power-sub">今のモードと温度のまま強めに運転</div>
+          </div>
+          <button class="switch" id="powerfulSwitch" role="switch" aria-checked="false" aria-label="パワフル運転"></button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="controls" aria-label="タイマー" disabled>
+      <div class="card timer-card">
+        <button class="timer-toggle" id="timerToggle" aria-expanded="false" aria-controls="timerBody">
+          <span>
+            <span class="power-label" style="display:block;">タイマー</span>
+            <span class="power-sub timer-summary" id="timerSummary" style="display:block;">設定なし</span>
+          </span>
+          <svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="timer-body" id="timerBody" hidden>
+          <div class="btn-row">
+            <button class="pill-btn timer-type-btn" data-timertype="on">入</button>
+            <button class="pill-btn timer-type-btn" data-timertype="off">切</button>
+            <button class="pill-btn timer-type-btn" data-timertype="disable">解除</button>
+          </div>
+          <div class="temp-row" id="timerHoursRow">
+            <button class="temp-step" id="timerHoursDown" aria-label="タイマーの時間を短くする">−</button>
+            <div class="temp-value" id="timerHoursValue">4.0<span>時間</span></div>
+            <button class="temp-step" id="timerHoursUp" aria-label="タイマーの時間を長くする">＋</button>
+          </div>
+          <button class="primary-btn control-gap" id="timerApplyBtn">タイマーを設定</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <p class="note">設定の表示は「最後に送った内容」です。付属リモコンで操作した場合など、エアコン本体の状態と異なることがあります。内部クリーンは操作時に常にONで送られます。</p>
+  </main>
+
+  <div class="side">
+    <section class="panel hidden" id="historyOverlay" aria-label="温湿度の推移">
+      <div class="panel-header">
+        <div class="panel-title">温湿度の推移</div>
+        <button class="icon-btn panel-close" id="historyClose" aria-label="閉じる">✕</button>
+      </div>
+      <div class="panel-body">
+        <div class="chart-card"><canvas id="historyChart"></canvas></div>
+        <p class="note">直近24時間分(10分間隔)の記録です。ESP32が再起動するとリセットされます。</p>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="advancedOverlay" aria-label="風の設定">
+      <div class="panel-header">
+        <div class="panel-title">風の設定</div>
+        <button class="icon-btn panel-close" id="advancedClose" aria-label="閉じる">✕</button>
+      </div>
+      <div class="panel-body">
+        <div class="offline-banner" hidden></div>
+        <fieldset class="controls" aria-label="風の設定" disabled>
+          <div class="card">
+            <div class="card-title">風速</div>
+            <div class="btn-row">
+              <button class="pill-btn fan-btn" data-fan="auto">自動</button>
+              <button class="pill-btn fan-btn" data-fan="low">弱</button>
+              <button class="pill-btn fan-btn" data-fan="medium">中</button>
+              <button class="pill-btn fan-btn" data-fan="high">強</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">風向(上下)</div>
+            <div class="btn-row">
+              <button class="pill-btn vane-btn" data-vane="auto">自動</button>
+              <button class="pill-btn vane-btn" data-vane="swing">スイング</button>
+            </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <button class="pill-btn vane-btn" data-vane="1">上</button>
+              <button class="pill-btn vane-btn" data-vane="2">やや上</button>
+              <button class="pill-btn vane-btn" data-vane="3">中央</button>
+              <button class="pill-btn vane-btn" data-vane="4">やや下</button>
+              <button class="pill-btn vane-btn" data-vane="5">下</button>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+    </section>
   </div>
 </div>
 
-<div class="history-overlay hidden" id="historyOverlay">
-  <div class="history-header">
-    <div class="history-title">温湿度の推移</div>
-    <button class="icon-btn" id="historyClose" aria-label="閉じる">✕</button>
-  </div>
-  <div class="history-body">
-    <div class="history-chart-card">
-      <canvas id="historyChart"></canvas>
-    </div>
-    <p class="history-note">ESP32が直近24時間分(10分間隔・最大144件)の記録を保持しており、このページを開いていない間のデータも表示されます。ESP32の再起動時には履歴がリセットされます。</p>
-  </div>
-</div>
-
-<main>
-  <div class="room-card">
-    <div class="room-label">部屋の温度</div>
-    <div class="room-temp" id="roomTemp">--<span>℃</span></div>
-    <div class="room-sub" id="roomHum">湿度 --%</div>
-    <div class="room-updated" id="roomUpdated">データ待機中</div>
-  </div>
-
-  <div class="card">
-    <div class="power-row">
-      <div>
-        <div class="power-label">電源</div>
-        <div class="power-sub" id="powerSub">オフ</div>
-      </div>
-      <button class="switch" id="powerSwitch"></button>
-    </div>
-
-    <div class="mode-row">
-      <button class="mode-btn" data-mode="cool">冷房</button>
-      <button class="mode-btn" data-mode="heat">暖房</button>
-      <button class="mode-btn" data-mode="dry">除湿</button>
-    </div>
-
-    <div class="temp-row">
-      <button class="temp-step" id="tempDown">−</button>
-      <div class="temp-value" id="tempValue">26<span>℃</span></div>
-      <button class="temp-step" id="tempUp">＋</button>
-    </div>
-
-    <div class="powerful-row">
-      <div>
-        <div class="power-label" style="font-size:14px;">パワフル運転</div>
-        <div class="power-sub">今のモードと温度のまま強めに運転</div>
-      </div>
-      <button class="switch" id="powerfulSwitch"></button>
-    </div>
-  </div>
-
-  <p class="note">
-    赤外線はエアコンへの一方通行のため、上の設定表示は「最後にこのページから送った内容」であり、エアコン本体の実際の状態と一致している保証はありません。部屋の温度・湿度はセンサーから届いた実測値です。
-  </p>
-</main>
-
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
-// ===== ここだけは書き換えてください(接続先の建物の住所であり、鍵ではないので秘匿性は低いです) =====
+// ===== 接続先(建物の住所のようなもので、鍵ではないので秘匿性は低いです) =====
 const MQTT_HOST = "wss://e631c19e.aka.ap-southeast-1.emqxsl.com:8084/mqtt"; // TLS Websocket URL
-// ===========================================================================
 // Username / Passwordはコードに書きません。起動時にフォームへ入力し、
 // Safariの「パスワードを保存」機能で次回以降は自動入力させます。
 
@@ -555,23 +601,26 @@ const COMMAND_TOPIC = "home/aircon/command";
 const STATUS_TOPIC  = "home/aircon/status";
 const HISTORY_TOPIC = "home/aircon/history";
 const STATE_TOPIC   = "home/aircon/state";
+const ONLINE_TOPIC  = "home/aircon/online"; // ESP32の接続状態("online" / "offline")
+
+const DRY_TEMP = 24; // 除湿はESP32側で24℃に固定される
 
 let state = { power: false, mode: "cool", temp: 26 };
 let powerfulOn = false;
 let tempBeforeDry = 26; // 除湿から冷房・暖房へ戻す時の温度
-const DRY_TEMP = 24;    // 除湿はESP32側で24℃に固定される
 
+const $ = (id) => document.getElementById(id);
 const el = {
-  connDot: document.getElementById('connDot'),
-  connText: document.getElementById('connText'),
-  roomTemp: document.getElementById('roomTemp'),
-  roomHum: document.getElementById('roomHum'),
-  roomUpdated: document.getElementById('roomUpdated'),
-  powerSwitch: document.getElementById('powerSwitch'),
-  powerSub: document.getElementById('powerSub'),
-  powerfulSwitch: document.getElementById('powerfulSwitch'),
-  tempValue: document.getElementById('tempValue'),
-  toast: document.getElementById('toast'),
+  connDot: $('connDot'),
+  connText: $('connText'),
+  roomTemp: $('roomTemp'),
+  roomHum: $('roomHum'),
+  roomUpdated: $('roomUpdated'),
+  powerSwitch: $('powerSwitch'),
+  powerSub: $('powerSub'),
+  powerfulSwitch: $('powerfulSwitch'),
+  tempValue: $('tempValue'),
+  toast: $('toast'),
 };
 
 function showToast(msg) {
@@ -581,85 +630,86 @@ function showToast(msg) {
   showToast._t = setTimeout(() => el.toast.classList.remove('show'), 2200);
 }
 
+// 選択式ボタンのうち、条件に合うものだけを選択状態にする
+function setActive(selector, isActive) {
+  document.querySelectorAll(selector).forEach(btn => {
+    const on = isActive(btn.dataset);
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function setSwitch(btn, on) {
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-checked', String(on));
+}
+
 function renderState() {
   document.body.className = state.power ? `mode-${state.mode}` : '';
-  el.powerSwitch.classList.toggle('on', state.power);
+  setSwitch(el.powerSwitch, state.power);
+  setSwitch(el.powerfulSwitch, powerfulOn);
   el.powerSub.textContent = state.power ? '運転中' : 'オフ';
   el.tempValue.innerHTML = state.temp + '<span>℃</span>';
-  document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.mode === state.mode);
+  setActive('.mode-btn', d => d.mode === state.mode);
+  $('dryLevelBox').hidden = state.mode !== 'dry';
+}
+
+// ---- 接続状態 ----
+// 「このページとサーバー」「ESP32とサーバー」の両方がつながっている時だけ操作できる。
+let brokerConnected = false;
+let everConnected = false;
+let deviceOnline = null; // null = 未受信(古いESP32プログラムでは届かない)。この場合は操作を許可する
+
+function renderConnection() {
+  const operable = brokerConnected && deviceOnline !== false;
+  let label = '接続中', title = '', detail = '';
+  if (!brokerConnected) {
+    label = everConnected ? '再接続中' : '未接続';
+    title = everConnected ? '再接続しています' : 'サーバーに接続していません';
+    detail = 'つながるまで操作できません。';
+  } else if (deviceOnline === false) {
+    label = '機器が未接続';
+    title = 'エアコン側の機器(ESP32)が未接続です';
+    detail = '電源とWi-Fiを確認してください。つながると自動で操作できるようになります。';
+  }
+  el.connDot.classList.toggle('live', operable);
+  el.connText.textContent = label;
+  document.querySelectorAll('fieldset.controls').forEach(f => { f.disabled = !operable; });
+  document.querySelectorAll('.offline-banner').forEach(b => {
+    b.hidden = operable;
+    b.innerHTML = operable ? '' : `<strong>${title}</strong>${detail}`;
   });
-  el.powerfulSwitch.classList.toggle('on', powerfulOn);
 }
 
 // ---- 温湿度の推移グラフ ----
-const MAX_HISTORY = 300; // 保持する最大データ点数(セッション中のみ)
 let historyChart = null;
 
 function initHistoryChart() {
-  const ctx = document.getElementById('historyChart').getContext('2d');
-  historyChart = new Chart(ctx, {
+  if (typeof Chart === 'undefined') return; // グラフを読み込めなくても操作はできるようにする
+  const line = (label, color, axis) => ({
+    label, data: [], borderColor: color, backgroundColor: 'transparent',
+    yAxisID: axis, tension: 0.3, pointRadius: 0, borderWidth: 2,
+  });
+  const grid = '#262b33';
+  historyChart = new Chart($('historyChart').getContext('2d'), {
     type: 'line',
-    data: {
-      labels: [],
-      datasets: [
-        {
-          label: '温度(℃)',
-          data: [],
-          borderColor: '#5ec8d8',
-          backgroundColor: 'transparent',
-          yAxisID: 'y',
-          tension: 0.3,
-          pointRadius: 0,
-          borderWidth: 2,
-        },
-        {
-          label: '湿度(%)',
-          data: [],
-          borderColor: '#9b8ce0',
-          backgroundColor: 'transparent',
-          yAxisID: 'y1',
-          tension: 0.3,
-          pointRadius: 0,
-          borderWidth: 2,
-        },
-      ],
-    },
+    data: { labels: [], datasets: [line('温度(℃)', '#5ec8d8', 'y'), line('湿度(%)', '#9b8ce0', 'y1')] },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: {
-          ticks: { color: '#8a93a3', maxRotation: 0, autoSkip: true, maxTicksLimit: 6, font: { size: 11 } },
-          grid: { color: '#262b33' },
-        },
-        y: {
-          position: 'left',
-          ticks: { color: '#5ec8d8', font: { size: 11 } },
-          grid: { color: '#262b33' },
-        },
-        y1: {
-          position: 'right',
-          ticks: { color: '#9b8ce0', font: { size: 11 } },
-          grid: { drawOnChartArea: false },
-        },
+        x: { ticks: { color: '#a3abb9', maxRotation: 0, autoSkip: true, maxTicksLimit: 6, font: { size: 12 } }, grid: { color: grid } },
+        y: { position: 'left', ticks: { color: '#5ec8d8', font: { size: 12 } }, grid: { color: grid } },
+        y1: { position: 'right', ticks: { color: '#9b8ce0', font: { size: 12 } }, grid: { drawOnChartArea: false } },
       },
-      plugins: {
-        legend: { labels: { color: '#eef0f3', boxWidth: 12, font: { size: 12 } } },
-      },
+      plugins: { legend: { labels: { color: '#eef0f3', boxWidth: 12, font: { size: 13 } } } },
     },
   });
 }
 
-function pushHistory(temp, hum) {
-  // このダッシュボード自身では履歴を蓄積せず、ESP32側で保持している
-  // 「home/aircon/history」の内容をそのまま使う方式に変更しました。
-  // (ページを閉じていた間のデータも、ESP32側が記録し続けているため反映されます)
-}
-
-// ---- 最終更新の表示 ----
+// ---- 最終測定の表示 ----
 // 画面が受信した時刻ではなく、ESP32が測定した時刻(data.time、UNIX時間・秒)を表示する。
 const STALE_AFTER_MS = 25 * 60000; // 10分間隔の送信が2回続けて届かなければ停止とみなす
 let measuredAt = null;             // 測定時刻(ミリ秒)。不明ならnull
@@ -671,7 +721,6 @@ function renderUpdated() {
   el.roomUpdated.textContent = '最終測定 ' + time + (stale ? '(更新が止まっています)' : '');
   el.roomUpdated.classList.toggle('stale', stale);
 }
-setInterval(renderUpdated, 60000);
 
 function setMeasuredTime(data, retained) {
   if (typeof data.time === 'number') {
@@ -691,124 +740,95 @@ function renderHistoryFromPayload(data) {
   const temps = Array.isArray(data.temperature) ? data.temperature : [];
   const hums = Array.isArray(data.humidity) ? data.humidity : [];
   const intervalMin = typeof data.interval_minutes === 'number' ? data.interval_minutes : 10;
-  const n = temps.length;
-  // 最後の点の測定時刻を基準にする(古いESP32プログラムで時刻がない場合は現在時刻)
-  const now = typeof data.time === 'number' ? new Date(data.time * 1000) : new Date();
-  const labels = [];
-  for (let i = 0; i < n; i++) {
-    const minutesAgo = (n - 1 - i) * intervalMin;
-    const t = new Date(now.getTime() - minutesAgo * 60000);
-    labels.push(t.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }));
-  }
-  historyChart.data.labels = labels;
+  // 最後の点の測定時刻を基準にする(時刻がない場合は現在時刻)
+  const last = typeof data.time === 'number' ? data.time * 1000 : Date.now();
+  historyChart.data.labels = temps.map((_, i) =>
+    new Date(last - (temps.length - 1 - i) * intervalMin * 60000)
+      .toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }));
   historyChart.data.datasets[0].data = temps;
   historyChart.data.datasets[1].data = hums;
   historyChart.update('none');
 }
 
-document.getElementById('historyBtn').addEventListener('click', () => {
-  document.getElementById('historyOverlay').classList.remove('hidden');
-  if (historyChart) historyChart.resize();
-});
+// ---- 設定・グラフの開閉(スマホのみ。PCでは常に表示) ----
+function openPanel(id) {
+  $(id).classList.remove('hidden');
+  if (id === 'historyOverlay' && historyChart) historyChart.resize();
+}
+function closePanels() {
+  document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden'));
+}
+$('historyBtn').addEventListener('click', () => openPanel('historyOverlay'));
+$('advancedBtn').addEventListener('click', () => openPanel('advancedOverlay'));
+$('historyClose').addEventListener('click', closePanels);
+$('advancedClose').addEventListener('click', closePanels);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanels(); });
 
-document.getElementById('historyClose').addEventListener('click', () => {
-  document.getElementById('historyOverlay').classList.add('hidden');
-});
-
-initHistoryChart();
-
-// ---- 詳細設定オーバーレイ ----
-document.getElementById('advancedBtn').addEventListener('click', () => {
-  document.getElementById('advancedOverlay').classList.remove('hidden');
-});
-document.getElementById('advancedClose').addEventListener('click', () => {
-  document.getElementById('advancedOverlay').classList.add('hidden');
-  timerEditing = false;
-});
-
-// 風速
-document.querySelectorAll('.fan-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (!publish({ fan: btn.dataset.fan })) return;
-    document.querySelectorAll('.fan-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    showToast('風速を変更しました');
-  });
-});
-
-// 風向(上下)
-document.querySelectorAll('.vane-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (!publish({ vane: btn.dataset.vane })) return;
-    document.querySelectorAll('.vane-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    showToast('風向を変更しました');
-  });
-});
-
-// 除湿の強さ
-document.querySelectorAll('.dry-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (!publish({ dryLevel: btn.dataset.dry })) return;
-    document.querySelectorAll('.dry-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    // ESP32は除湿の強さを受け取ると、除湿モード・24℃に切り替える
-    if (state.mode !== 'dry') tempBeforeDry = state.temp;
-    state.mode = 'dry';
-    state.temp = DRY_TEMP;
-    renderState();
-    showToast('除湿の強さを変更しました');
-  });
-});
-
-// タイマー
-let timerType = 'on';
+// ---- タイマー ----
+let timerType = 'off';
 let timerHours = 4.0;
 let timerEditing = false; // 「タイマーを設定」を押す前の選択を、ESP32からの通知で上書きしないため
+let activeTimer = { type: 'disable', hours: 0, end: null }; // 実際に設定されているタイマー(endはミリ秒)
+
+function renderTimerForm() {
+  setActive('.timer-type-btn', d => d.timertype === timerType);
+  $('timerHoursRow').style.display = timerType === 'disable' ? 'none' : 'flex';
+  $('timerHoursValue').innerHTML = timerHours.toFixed(1) + '<span>時間</span>';
+  $('timerApplyBtn').textContent = timerType === 'disable' ? 'タイマーを解除' : 'タイマーを設定';
+}
+
+function renderTimerSummary() {
+  const { type, hours, end } = activeTimer;
+  const set = type === 'on' || type === 'off';
+  let text = '設定なし';
+  if (set) {
+    text = `${type === 'on' ? '入' : '切'}タイマー ${hours}時間`;
+    if (end && end > Date.now()) {
+      text += `(${new Date(end).toLocaleTimeString('ja-JP', { hour: 'numeric', minute: '2-digit' })}ごろ${type === 'on' ? '運転開始' : '停止'})`;
+    }
+  }
+  $('timerSummary').textContent = text;
+  $('timerSummary').classList.toggle('set', set);
+}
+
+function setTimerOpen(open) {
+  $('timerToggle').setAttribute('aria-expanded', String(open));
+  $('timerBody').hidden = !open;
+  if (!open) timerEditing = false;
+}
+$('timerToggle').addEventListener('click', () => setTimerOpen($('timerBody').hidden));
 
 document.querySelectorAll('.timer-type-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     timerEditing = true;
     timerType = btn.dataset.timertype;
-    document.querySelectorAll('.timer-type-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const hoursRow = document.getElementById('timerHoursRow');
-    hoursRow.style.display = (timerType === 'disable') ? 'none' : 'flex';
+    renderTimerForm();
   });
 });
 
-function renderTimerHours() {
-  document.getElementById('timerHoursValue').innerHTML = timerHours.toFixed(1) + '<span>h</span>';
+function stepTimer(diff) {
+  timerEditing = true;
+  timerHours = Math.min(12, Math.max(0.5, timerHours + diff));
+  renderTimerForm();
 }
+$('timerHoursUp').addEventListener('click', () => stepTimer(0.5));
+$('timerHoursDown').addEventListener('click', () => stepTimer(-0.5));
 
-document.getElementById('timerHoursUp').addEventListener('click', () => {
-  timerEditing = true;
-  timerHours = Math.min(12, timerHours + 0.5);
-  renderTimerHours();
-});
-document.getElementById('timerHoursDown').addEventListener('click', () => {
-  timerEditing = true;
-  timerHours = Math.max(0.5, timerHours - 0.5);
-  renderTimerHours();
-});
-
-document.getElementById('timerApplyBtn').addEventListener('click', () => {
+$('timerApplyBtn').addEventListener('click', () => {
   if (timerType === 'disable') {
     if (!publish({ timer: 'disable' })) return;
+    activeTimer = { type: 'disable', hours: 0, end: null };
     showToast('タイマーを解除しました');
   } else {
     if (!publish({ timer: timerType, timerHours: timerHours })) return;
-    showToast('タイマーを設定しました(' + timerHours + 'h)');
+    activeTimer = { type: timerType, hours: timerHours, end: Date.now() + timerHours * 3600000 };
+    showToast(`${timerType === 'on' ? '入' : '切'}タイマーを設定しました(${timerHours}時間)`);
   }
-  timerEditing = false;
+  renderTimerSummary();
+  setTimerOpen(false);
 });
 
-renderTimerHours();
-
-// ---- MQTT接続(ログインフォーム送信時にのみ実行) ----
-let client = null;
-
-// ESP32から届いた現在の状態を画面に反映する
+// ---- ESP32から届いた現在の状態を画面に反映する ----
 function applyRemoteState(data) {
   if (typeof data.power === 'boolean') state.power = data.power;
   if (typeof data.mode === 'string')   state.mode = data.mode;
@@ -817,39 +837,37 @@ function applyRemoteState(data) {
   renderState();
 
   if (typeof data.fan === 'number') {
-    const fanMap = { 0: 'auto', 1: 'low', 2: 'medium', 3: 'high' };
-    const fanKey = fanMap[data.fan];
-    document.querySelectorAll('.fan-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.fan === fanKey);
-    });
+    const fanKey = { 0: 'auto', 1: 'low', 2: 'medium', 3: 'high' }[data.fan];
+    setActive('.fan-btn', d => d.fan === fanKey);
   }
   if (typeof data.vane === 'number') {
     const vaneKey = (data.vane === 0) ? 'auto' : (data.vane === 7) ? 'swing' : String(data.vane);
-    document.querySelectorAll('.vane-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.vane === vaneKey);
-    });
+    setActive('.vane-btn', d => d.vane === vaneKey);
   }
-  // 除湿以外の運転中はdryLevelが届かないので、選択表示を消す
-  document.querySelectorAll('.dry-btn').forEach(b => {
-    b.classList.toggle('active', state.mode === 'dry' && b.dataset.dry === data.dryLevel);
-  });
+  setActive('.dry-btn', d => state.mode === 'dry' && d.dry === data.dryLevel);
 
-  if (timerEditing) return;
   if (typeof data.timerType === 'string') {
-    timerType = data.timerType;
-    document.querySelectorAll('.timer-type-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.timertype === timerType);
-    });
-    const hoursRow = document.getElementById('timerHoursRow');
-    hoursRow.style.display = (timerType === 'disable') ? 'none' : 'flex';
-  }
-  if (typeof data.timerHours === 'number' && data.timerHours > 0) {
-    timerHours = data.timerHours;
-    renderTimerHours();
+    activeTimer = {
+      type: data.timerType,
+      hours: typeof data.timerHours === 'number' ? data.timerHours : 0,
+      end: typeof data.timerEnd === 'number' ? data.timerEnd * 1000 : null,
+    };
+    renderTimerSummary();
+    // 設定中のタイマーがあれば、編集欄の初期値にも使う
+    if (!timerEditing && activeTimer.hours > 0) {
+      timerType = activeTimer.type;
+      timerHours = activeTimer.hours;
+      renderTimerForm();
+    }
   }
 }
 
-// 操作直後に届いた状態は捨てずに取っておき、待ち時間が過ぎてから最新のものを反映する
+// 直近で自分がボタン操作をした時刻。この直後にサーバーから届く確認応答は、
+// 連続操作時に一瞬古い値へ戻って見える「ちらつき」の原因になるため、
+// 一定時間は反映を待ち、楽観的UI(自分の操作直後の表示)を優先する。
+// 届いた状態は捨てずに取っておき、待ち時間が過ぎてから最新のものを反映する。
+let lastLocalActionTime = 0;
+const STATE_IGNORE_WINDOW_MS = 1200;
 let pendingState = null;
 let pendingTimer = null;
 
@@ -865,44 +883,57 @@ function flushPendingState() {
   if (data) applyRemoteState(data);
 }
 
+// ---- MQTT接続(ログインフォーム送信時にのみ実行) ----
+let client = null;
+
 function connectMqtt(username, password) {
   if (client) client.end(true); // 前回の接続(パスワード間違いなど)を残さない
-  client = mqtt.connect(MQTT_HOST, {
+  const c = mqtt.connect(MQTT_HOST, {
     username: username,
     password: password,
     clientId: 'dashboard-' + Math.random().toString(16).slice(2),
     connectTimeout: 8000,
+    keepalive: 30,
+  });
+  client = c;
+
+  c.on('connect', () => {
+    brokerConnected = true;
+    everConnected = true;
+    deviceOnline = null; // 購読するとすぐに最新の値が届く
+    renderConnection();
+    c.subscribe([STATUS_TOPIC, HISTORY_TOPIC, STATE_TOPIC, ONLINE_TOPIC]);
+    $('loginOverlay').classList.add('hidden');
   });
 
-  client.on('connect', () => {
-    el.connDot.classList.add('live');
-    el.connText.textContent = '接続中';
-    client.subscribe(STATUS_TOPIC);
-    client.subscribe(HISTORY_TOPIC);
-    client.subscribe(STATE_TOPIC);
-    document.getElementById('loginOverlay').classList.add('hidden');
+  c.on('close', () => {
+    if (client !== c) return; // 作り直す前の古い接続の通知は無視する
+    brokerConnected = false;
+    renderConnection();
   });
 
-  client.on('reconnect', () => {
-    el.connDot.classList.remove('live');
-    el.connText.textContent = '再接続中';
-  });
-
-  client.on('close', () => {
-    el.connDot.classList.remove('live');
-    el.connText.textContent = '未接続';
-  });
-
-  client.on('error', (err) => {
+  c.on('error', (err) => {
+    if (client !== c) return;
     console.error('MQTT接続エラー', err);
-    document.getElementById('loginError').textContent = '接続に失敗しました。Username/Passwordを確認してください。';
-    document.getElementById('loginOverlay').classList.remove('hidden');
+    // 一時的な通信エラーではログイン画面に戻さず、自動の再接続を待つ
+    const authFailed = [4, 5, 134, 135].includes(err && err.code);
+    if (everConnected && !authFailed) return;
+    $('loginError').textContent = authFailed
+      ? 'Username/Passwordが違います。確認してください。'
+      : '接続に失敗しました。通信状態を確認してください。';
+    $('loginOverlay').classList.remove('hidden');
   });
 
-  client.on('message', (topic, payload, packet) => {
-    if (topic === STATUS_TOPIC) {
-      try {
-        const data = JSON.parse(payload.toString());
+  c.on('message', (topic, payload, packet) => {
+    const text = payload.toString();
+    if (topic === ONLINE_TOPIC) {
+      deviceOnline = text === 'online';
+      renderConnection();
+      return;
+    }
+    try {
+      const data = JSON.parse(text);
+      if (topic === STATUS_TOPIC) {
         if (typeof data.temperature === 'number') {
           el.roomTemp.innerHTML = data.temperature.toFixed(1) + '<span>℃</span>';
         }
@@ -910,35 +941,24 @@ function connectMqtt(username, password) {
           el.roomHum.textContent = '湿度 ' + data.humidity.toFixed(0) + '%';
         }
         setMeasuredTime(data, Boolean(packet && packet.retain));
-      } catch (e) {
-        console.error('status JSON parse error', e);
-      }
-    } else if (topic === HISTORY_TOPIC) {
-      try {
-        const data = JSON.parse(payload.toString());
+      } else if (topic === HISTORY_TOPIC) {
         renderHistoryFromPayload(data);
-      } catch (e) {
-        console.error('history JSON parse error', e);
-      }
-    } else if (topic === STATE_TOPIC) {
-      try {
-        pendingState = JSON.parse(payload.toString());
+      } else if (topic === STATE_TOPIC) {
+        pendingState = data;
         flushPendingState();
-      } catch (e) {
-        console.error('state JSON parse error', e);
       }
+    } catch (e) {
+      console.error('JSON parse error', topic, e);
     }
   });
 }
 
-document.getElementById('loginForm').addEventListener('submit', (e) => {
+$('loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const username = document.getElementById('loginUser').value;
-  const password = document.getElementById('loginPass').value;
-  document.getElementById('loginError').textContent = '';
-  connectMqtt(username, password);
+  $('loginError').textContent = '';
+  connectMqtt($('loginUser').value, $('loginPass').value);
 
-  // Safariに「パスワードを保存しますか？」を促す(対応環境のみ)
+  // ブラウザに「パスワードを保存しますか？」を促す(対応環境のみ)
   if (window.PasswordCredential) {
     try {
       navigator.credentials.store(new PasswordCredential(e.target));
@@ -948,8 +968,6 @@ document.getElementById('loginForm').addEventListener('submit', (e) => {
 
 // ---- ページを開いた時、保存済みの認証情報があれば自動ログインを試みる ----
 window.addEventListener('load', async () => {
-  let autoLoginAttempted = false;
-
   if (window.PasswordCredential && navigator.credentials) {
     try {
       const cred = await navigator.credentials.get({
@@ -957,22 +975,19 @@ window.addEventListener('load', async () => {
         mediation: 'silent', // ユーザーに確認せず、保存済みがあれば取得
       });
       if (cred && cred.id && cred.password) {
-        autoLoginAttempted = true;
         connectMqtt(cred.id, cred.password);
+        return;
       }
     } catch (e) {
       console.log('自動ログインを利用できませんでした', e);
     }
   }
-
-  if (!autoLoginAttempted) {
-    document.getElementById('loginOverlay').classList.remove('hidden');
-  }
+  $('loginOverlay').classList.remove('hidden');
 });
 
 // 送信できたらtrueを返す。falseの場合、呼び出し側は画面の表示を変えない
 function publish(payload) {
-  if (!client || !client.connected) {
+  if (!client || !client.connected || deviceOnline === false) {
     showToast('未接続のため送信できません');
     return false;
   }
@@ -982,20 +997,56 @@ function publish(payload) {
 }
 
 // ---- 操作 ----
-// 直近で自分がボタン操作をした時刻。この直後にサーバーから届く確認応答は、
-// 連続操作時に一瞬古い値へ戻って見える「ちらつき」の原因になるため、
-// 一定時間は反映を待ち、楽観的UI(自分の操作直後の表示)を優先する。
-let lastLocalActionTime = 0;
-const STATE_IGNORE_WINDOW_MS = 1200;
+// 温度は、続けて押している間は送らず、押し終わってから1回だけ送る
+const TEMP_SEND_DELAY_MS = 700;
+let tempTimer = null;
+let tempBeforeEdit = null; // 送信できなかった時に戻す温度
+
+function cancelTemp() {
+  clearTimeout(tempTimer);
+  tempTimer = null;
+  tempBeforeEdit = null;
+}
+
+function sendTempNow() {
+  if (tempTimer === null) return;
+  const before = tempBeforeEdit;
+  cancelTemp();
+  if (publish({ temp: state.temp })) {
+    showToast(state.temp + '℃に設定しました');
+  } else {
+    state.temp = before;
+    renderState();
+  }
+}
+
+function stepTemp(diff) {
+  if (tempTimer === null) tempBeforeEdit = state.temp;
+  clearTimeout(tempTimer);
+  state.temp = Math.min(31, Math.max(16, state.temp + diff));
+  lastLocalActionTime = Date.now();
+  renderState();
+  tempTimer = setTimeout(sendTempNow, TEMP_SEND_DELAY_MS);
+}
+$('tempUp').addEventListener('click', () => stepTemp(1));
+$('tempDown').addEventListener('click', () => stepTemp(-1));
+// 温度を変えてすぐに画面を閉じても、送り忘れないようにする
+document.addEventListener('visibilitychange', () => { if (document.hidden) sendTempNow(); });
 
 el.powerSwitch.addEventListener('click', () => {
   const power = !state.power;
-  // 除湿でmodeを送り直すと強さが「標準」に戻るため、電源だけを送る
-  const payload = state.mode === 'dry' ? { power } : { power, mode: state.mode, temp: state.temp };
+  let payload;
+  if (state.mode === 'dry') {
+    sendTempNow();
+    payload = { power }; // 除湿でmodeを送り直すと強さが「標準」に戻るため、電源だけを送る
+  } else {
+    payload = { power, mode: state.mode, temp: state.temp };
+  }
   if (!publish(payload)) return;
+  cancelTemp();
   state.power = power;
   renderState();
-  showToast(state.power ? '電源ONを送信しました' : '電源OFFを送信しました');
+  showToast(power ? '電源ONを送信しました' : '電源OFFを送信しました');
 });
 
 document.querySelectorAll('.mode-btn').forEach(btn => {
@@ -1007,7 +1058,11 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
     // 除湿の温度はESP32側で24℃に固定されるので送らない
     const payload = mode === 'dry' ? { power: true, mode } : { power: true, mode, temp };
     if (!publish(payload)) return;
-    if (mode === 'dry' && state.mode !== 'dry') tempBeforeDry = state.temp;
+    cancelTemp();
+    if (mode === 'dry') {
+      if (state.mode !== 'dry') tempBeforeDry = state.temp;
+      setActive('.dry-btn', d => d.dry === 'standard'); // モードを送ると強さは「標準」になる
+    }
     state.mode = mode;
     state.temp = temp;
     state.power = true;
@@ -1016,20 +1071,31 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
   });
 });
 
-document.getElementById('tempUp').addEventListener('click', () => {
-  const temp = Math.min(31, state.temp + 1);
-  if (!publish({ temp })) return;
-  state.temp = temp;
-  renderState();
-  showToast(state.temp + '℃に設定しました');
+document.querySelectorAll('.dry-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!publish({ dryLevel: btn.dataset.dry })) return;
+    cancelTemp();
+    state.temp = DRY_TEMP; // ESP32は除湿の強さを受け取ると24℃に戻す
+    setActive('.dry-btn', d => d.dry === btn.dataset.dry);
+    renderState();
+    showToast('除湿の強さを変更しました');
+  });
 });
 
-document.getElementById('tempDown').addEventListener('click', () => {
-  const temp = Math.max(16, state.temp - 1);
-  if (!publish({ temp })) return;
-  state.temp = temp;
-  renderState();
-  showToast(state.temp + '℃に設定しました');
+document.querySelectorAll('.fan-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!publish({ fan: btn.dataset.fan })) return;
+    setActive('.fan-btn', d => d.fan === btn.dataset.fan);
+    showToast('風速を変更しました');
+  });
+});
+
+document.querySelectorAll('.vane-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!publish({ vane: btn.dataset.vane })) return;
+    setActive('.vane-btn', d => d.vane === btn.dataset.vane);
+    showToast('風向を変更しました');
+  });
 });
 
 el.powerfulSwitch.addEventListener('click', () => {
@@ -1039,7 +1105,13 @@ el.powerfulSwitch.addEventListener('click', () => {
   showToast(powerfulOn ? 'パワフルONを送信しました' : 'パワフルOFFを送信しました');
 });
 
+// ---- 初期表示 ----
+initHistoryChart();
 renderState();
+renderTimerForm();
+renderTimerSummary();
+renderConnection();
+setInterval(() => { renderUpdated(); renderTimerSummary(); }, 60000);
 </script>
 </body>
 </html>
