@@ -294,6 +294,48 @@
     cursor: pointer;
   }
 
+  /* ---- 自動運転 ---- */
+  .auto-status { line-height: 1.5; }
+  .auto-status.on { color: var(--accent); }
+  .link-btn {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .schedule-head { display: flex; align-items: center; gap: 12px; }
+  .schedule-head .timer-toggle { flex: 1; padding: 0; min-height: 48px; min-width: 0; border-radius: 8px; }
+  .field { margin-top: 16px; }
+  .field-label { display: block; font-size: 14px; font-weight: 600; color: var(--ink-dim); margin-bottom: 8px; }
+  .day-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .time-row { display: flex; align-items: center; gap: 10px; }
+  .time-row input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    color-scheme: dark;
+    font: inherit;
+    font-size: 18px;
+  }
+  .stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
+  .stepper-label { font-size: 15px; }
+  .stepper-controls { display: flex; align-items: center; gap: 8px; }
+  .stepper .temp-step { width: 44px; height: 44px; font-size: 20px; }
+  .stepper-value { min-width: 62px; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .delete-btn { color: var(--danger); }
+  .save-bar { position: sticky; bottom: 0; padding: 10px 0 4px; background: var(--bg); }
+
   .note { margin: 0; padding: 0 4px; font-size: 13px; line-height: 1.6; color: var(--ink-dim); }
 
   .toast {
@@ -421,6 +463,7 @@
     }
     .panel-header { max-width: none; padding: 0 4px 10px; }
     .panel-close, .panel .offline-banner { display: none; }
+    .save-bar { position: static; background: transparent; }
     .panel-body { max-width: none; padding: 0; overflow: visible; }
     .chart-card { flex: none; height: 270px; }
   }
@@ -537,6 +580,19 @@
       </div>
     </fieldset>
 
+    <div class="card">
+      <fieldset class="controls" aria-label="自動運転" disabled>
+        <div class="power-row">
+          <div>
+            <div class="power-label">自動運転</div>
+            <div class="power-sub auto-status" id="autoStatus">オフ</div>
+          </div>
+          <button class="switch" id="autoSwitch" role="switch" aria-checked="false" aria-label="自動運転"></button>
+        </div>
+      </fieldset>
+      <button class="link-btn" id="autoEditBtn">予定を編集</button>
+    </div>
+
     <p class="note">設定の表示は「最後に送った内容」です。付属リモコンで操作した場合など、エアコン本体の状態と異なることがあります。内部クリーンは操作時に常にONで送られます。</p>
   </main>
 
@@ -586,6 +642,33 @@
         </fieldset>
       </div>
     </section>
+
+    <section class="panel hidden" id="autoOverlay" aria-label="自動運転の予定">
+      <div class="panel-header">
+        <div class="panel-title">自動運転の予定</div>
+        <button class="icon-btn panel-close" id="autoClose" aria-label="閉じる">✕</button>
+      </div>
+      <div class="panel-body">
+        <div class="offline-banner" hidden></div>
+        <fieldset class="controls" aria-label="自動運転の予定" disabled>
+          <div id="scheduleList" style="display:flex; flex-direction:column; gap:12px;"></div>
+          <button class="link-btn" id="scheduleAdd" style="margin-top:0;">＋ 予定を追加</button>
+          <div class="card">
+            <div class="stepper">
+              <span class="stepper-label">室温センサーの補正</span>
+              <span class="stepper-controls">
+                <button class="temp-step" id="offsetDown" aria-label="補正を下げる">−</button>
+                <span class="stepper-value" id="offsetValue">0.0℃</span>
+                <button class="temp-step" id="offsetUp" aria-label="補正を上げる">＋</button>
+              </span>
+            </div>
+            <p class="note" style="padding:0; margin-top:8px;">センサーがエアコンの近くにあると、寝る場所の室温とずれます。枕元の温度計が18℃でこの画面が20℃なら、−2.0℃にします。表示とグラフにも反映されます。</p>
+          </div>
+          <div class="save-bar"><button class="primary-btn" id="autoSave">保存する</button></div>
+          <p class="note">時間が重なる予定は、上にあるものが優先されます。Webアプリから電源・モード・温度・タイマーなどを操作すると、自動運転はオフになります。付属リモコンでの操作は検知できません。</p>
+        </fieldset>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -602,6 +685,7 @@ const STATUS_TOPIC  = "home/aircon/status";
 const HISTORY_TOPIC = "home/aircon/history";
 const STATE_TOPIC   = "home/aircon/state";
 const ONLINE_TOPIC  = "home/aircon/online"; // ESP32の接続状態("online" / "offline")
+const AUTO_TOPIC    = "home/aircon/auto";   // 自動運転の設定と状態
 
 const DRY_TEMP = 24; // 除湿はESP32側で24℃に固定される
 
@@ -623,7 +707,13 @@ const el = {
   toast: $('toast'),
 };
 
+let autoStoppedByManual = false; // 直前の手動操作で自動運転がオフになった
+
 function showToast(msg) {
+  if (autoStoppedByManual) {
+    msg += '。自動運転はオフにしました';
+    autoStoppedByManual = false;
+  }
   el.toast.textContent = msg;
   el.toast.classList.add('show');
   clearTimeout(showToast._t);
@@ -762,6 +852,11 @@ $('historyBtn').addEventListener('click', () => openPanel('historyOverlay'));
 $('advancedBtn').addEventListener('click', () => openPanel('advancedOverlay'));
 $('historyClose').addEventListener('click', closePanels);
 $('advancedClose').addEventListener('click', closePanels);
+$('autoEditBtn').addEventListener('click', () => {
+  openPanel('autoOverlay');
+  $('autoOverlay').scrollIntoView({ block: 'nearest' }); // PCでは横に並んでいるので、見える位置まで動かす
+});
+$('autoClose').addEventListener('click', closePanels);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanels(); });
 
 // ---- タイマー ----
@@ -827,6 +922,228 @@ $('timerApplyBtn').addEventListener('click', () => {
   renderTimerSummary();
   setTimerOpen(false);
 });
+
+// ---- 自動運転 ----
+// 判断はESP32が行う。この画面は、設定の編集と状態の表示だけを受け持つ。
+const MAX_SCHEDULES = 6;
+const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 月曜始まりで並べる
+const COND_TIME = 0, COND_START = 1, COND_KEEP = 2;
+let autoState = null;   // ESP32から届いた設定(nullなら未受信)
+let draft = { offset: 0, schedules: [] }; // 編集中の内容
+let draftDirty = false; // 保存していない変更がある
+let openSchedule = -1;  // 開いている予定の番号
+
+const fmtTime = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+const toInput = (m) => fmtTime(m).padStart(5, '0');
+const modeName = (s) => s.heat ? '暖房' : '冷房';
+
+function fmtDays(days) {
+  if (days === 127) return '毎日';
+  if (days === 62) return '平日';
+  if (days === 65) return '土日';
+  return DAY_ORDER.filter(d => days >> d & 1).map(d => DAY_NAMES[d]).join('・') || '曜日なし';
+}
+
+function fmtCond(s) {
+  if (s.cond === COND_START) return `開始時に${s.onAt}℃${s.heat ? 'より低ければ' : 'より高ければ'}運転`;
+  if (s.cond === COND_KEEP) return s.heat ? `${s.onAt}℃未満で入、${s.offAt}℃で切` : `${s.onAt}℃超で入、${s.offAt}℃で切`;
+  return '時間中は運転';
+}
+
+// 次に始まる予定(日本時間で計算する)
+function nextSchedule(schedules, nowMs = Date.now()) {
+  const jst = new Date(nowMs + 9 * 3600000);
+  const minute = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  let best = null;
+  schedules.forEach(s => {
+    if (!s.on) return;
+    for (let d = 0; d <= 7; d++) {
+      const wday = (jst.getUTCDay() + d) % 7;
+      if (!(s.days >> wday & 1) || (d === 0 && s.start <= minute)) continue;
+      const at = d * 1440 + s.start;
+      if (!best || at < best.at) best = { at, d, wday, s };
+      break;
+    }
+  });
+  if (!best) return null;
+  const day = best.d === 0 ? '今日' : best.d === 1 ? '明日' : DAY_NAMES[best.wday] + '曜';
+  return `次は${day} ${fmtTime(best.s.start)} ${modeName(best.s)}${best.s.temp}℃`;
+}
+
+function autoStatusText() {
+  if (!autoState) return 'ESP32の更新後に使えます';
+  if (!autoState.enabled) return autoState.schedules.length ? 'オフ' : 'オフ(予定がありません)';
+  const s = autoState.schedules[autoState.active];
+  const until = s ? `(${fmtTime(s.end)}まで)` : '';
+  switch (autoState.status) {
+    case 'running':  return `${s ? modeName(s) : ''}を運転中${until}`;
+    case 'idle':     return `室温に合わせて待機中${until}`;
+    case 'skipped':  return '室温の条件に合わないため、今回は運転しません';
+    case 'nosensor': return '室温を確認しています。続く場合はセンサーを確認してください';
+    case 'notime':   return '時刻を取得しています';
+    default:         return nextSchedule(autoState.schedules) || '有効な予定がありません';
+  }
+}
+
+function renderAuto() {
+  const on = Boolean(autoState && autoState.enabled);
+  setSwitch($('autoSwitch'), on);
+  $('autoSwitch').disabled = !autoState;
+  $('autoStatus').textContent = autoStatusText();
+  $('autoStatus').classList.toggle('on', on);
+}
+
+function stepper(label, value, field, i) {
+  return `<div class="stepper"><span class="stepper-label">${label}</span><span class="stepper-controls">
+    <button class="temp-step" data-act="step" data-i="${i}" data-field="${field}" data-diff="-1" aria-label="${label}を下げる">−</button>
+    <span class="stepper-value">${value}℃</span>
+    <button class="temp-step" data-act="step" data-i="${i}" data-field="${field}" data-diff="1" aria-label="${label}を上げる">＋</button>
+  </span></div>`;
+}
+
+function scheduleForm(s, i) {
+  const pill = (act, value, active, text, cls = '') =>
+    `<button class="pill-btn ${cls} ${active ? 'active' : ''}" aria-pressed="${active}" data-act="${act}" data-i="${i}" data-value="${value}">${text}</button>`;
+  let cond = '';
+  if (s.cond !== COND_TIME) cond += stepper(s.heat ? 'これより低ければ入' : 'これより高ければ入', s.onAt, 'onAt', i);
+  if (s.cond === COND_KEEP) cond += stepper(s.heat ? 'ここまで暖まれば切' : 'ここまで冷えれば切', s.offAt, 'offAt', i);
+  const help = {
+    [COND_TIME]: '開始時刻に入れ、終了時刻に切ります。温度の調整はエアコンに任せます。',
+    [COND_START]: '開始時刻の室温で、運転するかどうかを1回だけ決めます。終了時刻に切ります。',
+    [COND_KEEP]: '時間中、室温に合わせて入/切します。切り替えは最短10分間隔で、そのたびにエアコンの受信音が鳴ります。',
+  }[s.cond];
+  return `<div>
+    <div class="field"><span class="field-label">曜日(開始する日)</span><div class="day-row">
+      ${DAY_ORDER.map(d => pill('day', d, Boolean(s.days >> d & 1), DAY_NAMES[d])).join('')}</div></div>
+    <div class="field"><span class="field-label">時間${s.end < s.start ? '(翌日まで)' : ''}</span><div class="time-row">
+      <input type="time" data-act="start" data-i="${i}" value="${toInput(s.start)}" aria-label="開始時刻" required>〜
+      <input type="time" data-act="end" data-i="${i}" value="${toInput(s.end)}" aria-label="終了時刻" required></div></div>
+    <div class="field"><span class="field-label">運転</span><div class="btn-row">
+      ${pill('heat', 1, s.heat, '暖房')}${pill('heat', 0, !s.heat, '冷房')}</div>
+      <div style="margin-top:8px;">${stepper('設定温度', s.temp, 'temp', i)}</div></div>
+    <div class="field"><span class="field-label">動かし方</span><div class="btn-row">
+      ${pill('cond', COND_TIME, s.cond === COND_TIME, '時刻だけ')}${pill('cond', COND_START, s.cond === COND_START, '室温で開始')}${pill('cond', COND_KEEP, s.cond === COND_KEEP, '室温で入/切')}</div>
+      <p class="note" style="padding:0; margin-top:8px;">${help}</p>${cond}</div>
+    <button class="link-btn delete-btn" data-act="delete" data-i="${i}">この予定を削除</button>
+  </div>`;
+}
+
+function renderDraft() {
+  const list = draft.schedules;
+  $('scheduleList').innerHTML = list.length ? list.map((s, i) => `<div class="card">
+    <div class="schedule-head">
+      <button class="timer-toggle" data-act="toggle" data-i="${i}" aria-expanded="${i === openSchedule}">
+        <span><span class="power-label" style="display:block;">${fmtDays(s.days)} ${fmtTime(s.start)}〜${fmtTime(s.end)}</span>
+        <span class="power-sub" style="display:block;">${modeName(s)}${s.temp}℃ / ${fmtCond(s)}</span></span>
+        <svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button class="switch ${s.on ? 'on' : ''}" role="switch" aria-checked="${s.on}" aria-label="この予定を使う" data-act="on" data-i="${i}"></button>
+    </div>${i === openSchedule ? scheduleForm(s, i) : ''}</div>`).join('')
+    : '<div class="card note">予定はまだありません。「予定を追加」を押すと、平日の朝に部屋を暖める例が入ります。</div>';
+  $('scheduleAdd').hidden = list.length >= MAX_SCHEDULES;
+  $('offsetValue').textContent = (draft.offset > 0 ? '+' : '') + draft.offset.toFixed(1) + '℃';
+  $('autoSave').disabled = !draftDirty || !autoState;
+  $('autoSave').style.opacity = $('autoSave').disabled ? 0.45 : 1;
+  $('autoSave').textContent = draftDirty ? '変更を保存する' : '保存済み';
+}
+
+function editDraft() {
+  draftDirty = true;
+  renderDraft();
+}
+
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// 入/切の温度は1℃以上離す。動かした方に合わせて、もう片方をずらす
+function keepGap(s, moved) {
+  const dir = s.heat ? 1 : -1; // 暖房は「切」が高く、冷房は「切」が低い
+  if ((s.offAt - s.onAt) * dir >= 1) return;
+  if (moved === 'onAt') s.offAt = s.onAt + dir;
+  else s.onAt = s.offAt - dir;
+}
+
+$('scheduleList').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const { act, field, value } = btn.dataset;
+  const i = Number(btn.dataset.i);
+  const s = draft.schedules[i];
+  if (act === 'toggle') { openSchedule = openSchedule === i ? -1 : i; renderDraft(); return; }
+  if (act === 'on') s.on = !s.on;
+  if (act === 'day') s.days ^= 1 << Number(value);
+  if (act === 'cond') s.cond = Number(value);
+  if (act === 'heat' && s.heat !== (value === '1')) {
+    s.heat = value === '1';
+    Object.assign(s, s.heat ? { temp: 22, onAt: 18, offAt: 21 } : { temp: 26, onAt: 28, offAt: 26 });
+  }
+  if (act === 'step') {
+    const diff = Number(btn.dataset.diff);
+    if (field === 'temp') s.temp = clamp(s.temp + diff, 16, 31);
+    else { s[field] = clamp(s[field] + diff * 0.5, 7, 33); keepGap(s, field); }
+  }
+  if (act === 'delete') { draft.schedules.splice(i, 1); openSchedule = -1; }
+  editDraft();
+});
+
+$('scheduleList').addEventListener('change', (e) => {
+  const { act, i } = e.target.dataset;
+  if (act !== 'start' && act !== 'end') return;
+  const m = /^(\d+):(\d+)/.exec(e.target.value);
+  if (m) draft.schedules[i][act] = Number(m[1]) * 60 + Number(m[2]);
+  editDraft();
+});
+
+$('scheduleAdd').addEventListener('click', () => {
+  draft.schedules.push({ on: true, days: 62, start: 360, end: 450, heat: true, cond: COND_START, temp: 22, onAt: 18, offAt: 21 });
+  openSchedule = draft.schedules.length - 1;
+  editDraft();
+});
+
+function stepOffset(diff) {
+  draft.offset = clamp(draft.offset + diff, -10, 10);
+  editDraft();
+}
+$('offsetUp').addEventListener('click', () => stepOffset(0.5));
+$('offsetDown').addEventListener('click', () => stepOffset(-0.5));
+
+$('autoSave').addEventListener('click', () => {
+  if (draft.schedules.some(s => !s.days)) { showToast('曜日を1つ以上選んでください'); return; }
+  if (draft.schedules.some(s => s.start === s.end)) { showToast('開始と終了を違う時刻にしてください'); return; }
+  if (!publish({ auto: { offset: draft.offset, schedules: draft.schedules } })) return;
+  draftDirty = false;
+  openSchedule = -1;
+  renderDraft();
+  showToast(autoState.enabled || !draft.schedules.length ? '予定を保存しました' : '予定を保存しました。使うには自動運転をオンにしてください');
+});
+
+$('autoSwitch').addEventListener('click', () => {
+  if (!autoState.enabled && !autoState.schedules.length) {
+    showToast(draftDirty ? '先に予定を保存してください' : '先に予定を追加してください');
+    openPanel('autoOverlay');
+    return;
+  }
+  const enabled = !autoState.enabled;
+  const wasRunning = autoState.status === 'running';
+  if (!publish({ auto: { enabled } })) return;
+  autoState.enabled = enabled;
+  autoState.status = enabled ? 'wait' : 'off';
+  autoState.active = -1;
+  renderAuto();
+  showToast(enabled ? '自動運転をオンにしました'
+    : wasRunning ? '自動運転をオフにしました。エアコンは運転中のままです' : '自動運転をオフにしました');
+});
+
+function applyAuto(data) {
+  if (!Array.isArray(data.schedules)) return;
+  autoState = data;
+  renderAuto();
+  if (!draftDirty) {
+    draft = JSON.parse(JSON.stringify({ offset: data.offset || 0, schedules: data.schedules }));
+    if (openSchedule >= draft.schedules.length) openSchedule = -1;
+  }
+  renderDraft();
+}
 
 // ---- ESP32から届いた現在の状態を画面に反映する ----
 function applyRemoteState(data) {
@@ -902,7 +1219,7 @@ function connectMqtt(username, password) {
     everConnected = true;
     deviceOnline = null; // 購読するとすぐに最新の値が届く
     renderConnection();
-    c.subscribe([STATUS_TOPIC, HISTORY_TOPIC, STATE_TOPIC, ONLINE_TOPIC]);
+    c.subscribe([STATUS_TOPIC, HISTORY_TOPIC, STATE_TOPIC, ONLINE_TOPIC, AUTO_TOPIC]);
     $('loginOverlay').classList.add('hidden');
   });
 
@@ -946,6 +1263,8 @@ function connectMqtt(username, password) {
       } else if (topic === STATE_TOPIC) {
         pendingState = data;
         flushPendingState();
+      } else if (topic === AUTO_TOPIC) {
+        applyAuto(data);
       }
     } catch (e) {
       console.error('JSON parse error', topic, e);
@@ -993,6 +1312,13 @@ function publish(payload) {
   }
   lastLocalActionTime = Date.now();
   client.publish(COMMAND_TOPIC, JSON.stringify(payload));
+  // ESP32は手動操作を受け取ると自動運転をオフにする(風速・風向だけなら続ける)
+  const manual = ['power', 'mode', 'temp', 'dryLevel', 'timer', 'powerful'].some(k => k in payload);
+  if (manual && autoState && autoState.enabled) {
+    autoState.enabled = false;
+    autoStoppedByManual = true;
+    renderAuto();
+  }
   return true;
 }
 
@@ -1110,8 +1436,10 @@ initHistoryChart();
 renderState();
 renderTimerForm();
 renderTimerSummary();
+renderAuto();
+renderDraft();
 renderConnection();
-setInterval(() => { renderUpdated(); renderTimerSummary(); }, 60000);
+setInterval(() => { renderUpdated(); renderTimerSummary(); renderAuto(); }, 60000);
 </script>
 </body>
 </html>
