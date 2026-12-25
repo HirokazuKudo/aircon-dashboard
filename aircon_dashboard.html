@@ -127,6 +127,7 @@
     font-size: 11px;
     color: #565d6b;
   }
+  .room-updated.stale { color: var(--danger); }
 
   .card {
     background: var(--bg-soft);
@@ -530,7 +531,7 @@
     <div class="powerful-row">
       <div>
         <div class="power-label" style="font-size:14px;">パワフル運転</div>
-        <div class="power-sub">冷房26℃固定</div>
+        <div class="power-sub">今のモードと温度のまま強めに運転</div>
       </div>
       <button class="switch" id="powerfulSwitch"></button>
     </div>
@@ -557,6 +558,8 @@ const STATE_TOPIC   = "home/aircon/state";
 
 let state = { power: false, mode: "cool", temp: 26 };
 let powerfulOn = false;
+let tempBeforeDry = 26; // 除湿から冷房・暖房へ戻す時の温度
+const DRY_TEMP = 24;    // 除湿はESP32側で24℃に固定される
 
 const el = {
   connDot: document.getElementById('connDot'),
@@ -656,13 +659,41 @@ function pushHistory(temp, hum) {
   // (ページを閉じていた間のデータも、ESP32側が記録し続けているため反映されます)
 }
 
+// ---- 最終更新の表示 ----
+// 画面が受信した時刻ではなく、ESP32が測定した時刻(data.time、UNIX時間・秒)を表示する。
+const STALE_AFTER_MS = 25 * 60000; // 10分間隔の送信が2回続けて届かなければ停止とみなす
+let measuredAt = null;             // 測定時刻(ミリ秒)。不明ならnull
+
+function renderUpdated() {
+  if (measuredAt === null) return;
+  const stale = Date.now() - measuredAt > STALE_AFTER_MS;
+  const time = new Date(measuredAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  el.roomUpdated.textContent = '最終測定 ' + time + (stale ? '(更新が止まっています)' : '');
+  el.roomUpdated.classList.toggle('stale', stale);
+}
+setInterval(renderUpdated, 60000);
+
+function setMeasuredTime(data, retained) {
+  if (typeof data.time === 'number') {
+    measuredAt = data.time * 1000;
+  } else if (!retained) {
+    measuredAt = Date.now(); // 今届いたばかりのデータなので、受信時刻を測定時刻とみなせる
+  } else {
+    measuredAt = null;       // ブローカーに残っていた過去のデータで、いつのものか分からない
+    el.roomUpdated.textContent = '前回の記録(測定時刻は不明)';
+    el.roomUpdated.classList.remove('stale');
+  }
+  renderUpdated();
+}
+
 function renderHistoryFromPayload(data) {
   if (!historyChart) return;
   const temps = Array.isArray(data.temperature) ? data.temperature : [];
   const hums = Array.isArray(data.humidity) ? data.humidity : [];
   const intervalMin = typeof data.interval_minutes === 'number' ? data.interval_minutes : 10;
   const n = temps.length;
-  const now = new Date();
+  // 最後の点の測定時刻を基準にする(古いESP32プログラムで時刻がない場合は現在時刻)
+  const now = typeof data.time === 'number' ? new Date(data.time * 1000) : new Date();
   const labels = [];
   for (let i = 0; i < n; i++) {
     const minutesAgo = (n - 1 - i) * intervalMin;
@@ -692,15 +723,15 @@ document.getElementById('advancedBtn').addEventListener('click', () => {
 });
 document.getElementById('advancedClose').addEventListener('click', () => {
   document.getElementById('advancedOverlay').classList.add('hidden');
+  timerEditing = false;
 });
 
 // 風速
 document.querySelectorAll('.fan-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (!publish({ fan: btn.dataset.fan })) return;
     document.querySelectorAll('.fan-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    lastLocalActionTime = Date.now();
-    publish({ fan: btn.dataset.fan });
     showToast('風速を変更しました');
   });
 });
@@ -708,10 +739,9 @@ document.querySelectorAll('.fan-btn').forEach(btn => {
 // 風向(上下)
 document.querySelectorAll('.vane-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (!publish({ vane: btn.dataset.vane })) return;
     document.querySelectorAll('.vane-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    lastLocalActionTime = Date.now();
-    publish({ vane: btn.dataset.vane });
     showToast('風向を変更しました');
   });
 });
@@ -719,10 +749,14 @@ document.querySelectorAll('.vane-btn').forEach(btn => {
 // 除湿の強さ
 document.querySelectorAll('.dry-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (!publish({ dryLevel: btn.dataset.dry })) return;
     document.querySelectorAll('.dry-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    lastLocalActionTime = Date.now();
-    publish({ dryLevel: btn.dataset.dry });
+    // ESP32は除湿の強さを受け取ると、除湿モード・24℃に切り替える
+    if (state.mode !== 'dry') tempBeforeDry = state.temp;
+    state.mode = 'dry';
+    state.temp = DRY_TEMP;
+    renderState();
     showToast('除湿の強さを変更しました');
   });
 });
@@ -730,9 +764,11 @@ document.querySelectorAll('.dry-btn').forEach(btn => {
 // タイマー
 let timerType = 'on';
 let timerHours = 4.0;
+let timerEditing = false; // 「タイマーを設定」を押す前の選択を、ESP32からの通知で上書きしないため
 
 document.querySelectorAll('.timer-type-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    timerEditing = true;
     timerType = btn.dataset.timertype;
     document.querySelectorAll('.timer-type-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
@@ -746,23 +782,25 @@ function renderTimerHours() {
 }
 
 document.getElementById('timerHoursUp').addEventListener('click', () => {
+  timerEditing = true;
   timerHours = Math.min(12, timerHours + 0.5);
   renderTimerHours();
 });
 document.getElementById('timerHoursDown').addEventListener('click', () => {
+  timerEditing = true;
   timerHours = Math.max(0.5, timerHours - 0.5);
   renderTimerHours();
 });
 
 document.getElementById('timerApplyBtn').addEventListener('click', () => {
-  lastLocalActionTime = Date.now();
   if (timerType === 'disable') {
-    publish({ timer: 'disable' });
+    if (!publish({ timer: 'disable' })) return;
     showToast('タイマーを解除しました');
   } else {
-    publish({ timer: timerType, timerHours: timerHours });
+    if (!publish({ timer: timerType, timerHours: timerHours })) return;
     showToast('タイマーを設定しました(' + timerHours + 'h)');
   }
+  timerEditing = false;
 });
 
 renderTimerHours();
@@ -770,7 +808,65 @@ renderTimerHours();
 // ---- MQTT接続(ログインフォーム送信時にのみ実行) ----
 let client = null;
 
+// ESP32から届いた現在の状態を画面に反映する
+function applyRemoteState(data) {
+  if (typeof data.power === 'boolean') state.power = data.power;
+  if (typeof data.mode === 'string')   state.mode = data.mode;
+  if (typeof data.temp === 'number')   state.temp = data.temp;
+  if (typeof data.powerful === 'boolean') powerfulOn = data.powerful;
+  renderState();
+
+  if (typeof data.fan === 'number') {
+    const fanMap = { 0: 'auto', 1: 'low', 2: 'medium', 3: 'high' };
+    const fanKey = fanMap[data.fan];
+    document.querySelectorAll('.fan-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.fan === fanKey);
+    });
+  }
+  if (typeof data.vane === 'number') {
+    const vaneKey = (data.vane === 0) ? 'auto' : (data.vane === 7) ? 'swing' : String(data.vane);
+    document.querySelectorAll('.vane-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.vane === vaneKey);
+    });
+  }
+  // 除湿以外の運転中はdryLevelが届かないので、選択表示を消す
+  document.querySelectorAll('.dry-btn').forEach(b => {
+    b.classList.toggle('active', state.mode === 'dry' && b.dataset.dry === data.dryLevel);
+  });
+
+  if (timerEditing) return;
+  if (typeof data.timerType === 'string') {
+    timerType = data.timerType;
+    document.querySelectorAll('.timer-type-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.timertype === timerType);
+    });
+    const hoursRow = document.getElementById('timerHoursRow');
+    hoursRow.style.display = (timerType === 'disable') ? 'none' : 'flex';
+  }
+  if (typeof data.timerHours === 'number' && data.timerHours > 0) {
+    timerHours = data.timerHours;
+    renderTimerHours();
+  }
+}
+
+// 操作直後に届いた状態は捨てずに取っておき、待ち時間が過ぎてから最新のものを反映する
+let pendingState = null;
+let pendingTimer = null;
+
+function flushPendingState() {
+  clearTimeout(pendingTimer);
+  const wait = STATE_IGNORE_WINDOW_MS - (Date.now() - lastLocalActionTime);
+  if (wait > 0) {
+    pendingTimer = setTimeout(flushPendingState, wait);
+    return;
+  }
+  const data = pendingState;
+  pendingState = null;
+  if (data) applyRemoteState(data);
+}
+
 function connectMqtt(username, password) {
+  if (client) client.end(true); // 前回の接続(パスワード間違いなど)を残さない
   client = mqtt.connect(MQTT_HOST, {
     username: username,
     password: password,
@@ -803,7 +899,7 @@ function connectMqtt(username, password) {
     document.getElementById('loginOverlay').classList.remove('hidden');
   });
 
-  client.on('message', (topic, payload) => {
+  client.on('message', (topic, payload, packet) => {
     if (topic === STATUS_TOPIC) {
       try {
         const data = JSON.parse(payload.toString());
@@ -813,7 +909,7 @@ function connectMqtt(username, password) {
         if (typeof data.humidity === 'number') {
           el.roomHum.textContent = '湿度 ' + data.humidity.toFixed(0) + '%';
         }
-        el.roomUpdated.textContent = '最終更新 ' + new Date().toLocaleTimeString('ja-JP');
+        setMeasuredTime(data, Boolean(packet && packet.retain));
       } catch (e) {
         console.error('status JSON parse error', e);
       }
@@ -825,46 +921,9 @@ function connectMqtt(username, password) {
         console.error('history JSON parse error', e);
       }
     } else if (topic === STATE_TOPIC) {
-      if (Date.now() - lastLocalActionTime < STATE_IGNORE_WINDOW_MS) {
-        return;
-      }
       try {
-        const data = JSON.parse(payload.toString());
-        if (typeof data.power === 'boolean') state.power = data.power;
-        if (typeof data.mode === 'string')   state.mode = data.mode;
-        if (typeof data.temp === 'number')   state.temp = data.temp;
-        renderState();
-
-        if (typeof data.fan === 'number') {
-          const fanMap = { 0: 'auto', 1: 'low', 2: 'medium', 3: 'high' };
-          const fanKey = fanMap[data.fan];
-          document.querySelectorAll('.fan-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.fan === fanKey);
-          });
-        }
-        if (typeof data.vane === 'number') {
-          const vaneKey = (data.vane === 0) ? 'auto' : (data.vane === 7) ? 'swing' : String(data.vane);
-          document.querySelectorAll('.vane-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.vane === vaneKey);
-          });
-        }
-        if (typeof data.dryLevel === 'string') {
-          document.querySelectorAll('.dry-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.dry === data.dryLevel);
-          });
-        }
-        if (typeof data.timerType === 'string') {
-          timerType = data.timerType;
-          document.querySelectorAll('.timer-type-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.timertype === timerType);
-          });
-          const hoursRow = document.getElementById('timerHoursRow');
-          hoursRow.style.display = (timerType === 'disable') ? 'none' : 'flex';
-        }
-        if (typeof data.timerHours === 'number' && data.timerHours > 0) {
-          timerHours = data.timerHours;
-          renderTimerHours();
-        }
+        pendingState = JSON.parse(payload.toString());
+        flushPendingState();
       } catch (e) {
         console.error('state JSON parse error', e);
       }
@@ -911,61 +970,72 @@ window.addEventListener('load', async () => {
   }
 });
 
+// 送信できたらtrueを返す。falseの場合、呼び出し側は画面の表示を変えない
 function publish(payload) {
   if (!client || !client.connected) {
     showToast('未接続のため送信できません');
-    return;
+    return false;
   }
+  lastLocalActionTime = Date.now();
   client.publish(COMMAND_TOPIC, JSON.stringify(payload));
+  return true;
 }
 
 // ---- 操作 ----
 // 直近で自分がボタン操作をした時刻。この直後にサーバーから届く確認応答は、
 // 連続操作時に一瞬古い値へ戻って見える「ちらつき」の原因になるため、
-// 一定時間は反映せず、楽観的UI(自分の操作直後の表示)を優先する。
+// 一定時間は反映を待ち、楽観的UI(自分の操作直後の表示)を優先する。
 let lastLocalActionTime = 0;
 const STATE_IGNORE_WINDOW_MS = 1200;
 
 el.powerSwitch.addEventListener('click', () => {
-  state.power = !state.power;
-  lastLocalActionTime = Date.now();
+  const power = !state.power;
+  // 除湿でmodeを送り直すと強さが「標準」に戻るため、電源だけを送る
+  const payload = state.mode === 'dry' ? { power } : { power, mode: state.mode, temp: state.temp };
+  if (!publish(payload)) return;
+  state.power = power;
   renderState();
-  publish({ power: state.power, mode: state.mode, temp: state.temp });
   showToast(state.power ? '電源ONを送信しました' : '電源OFFを送信しました');
 });
 
 document.querySelectorAll('.mode-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    state.mode = btn.dataset.mode;
+    const mode = btn.dataset.mode;
+    let temp = state.temp;
+    if (mode === 'dry') temp = DRY_TEMP;
+    else if (state.mode === 'dry') temp = tempBeforeDry;
+    // 除湿の温度はESP32側で24℃に固定されるので送らない
+    const payload = mode === 'dry' ? { power: true, mode } : { power: true, mode, temp };
+    if (!publish(payload)) return;
+    if (mode === 'dry' && state.mode !== 'dry') tempBeforeDry = state.temp;
+    state.mode = mode;
+    state.temp = temp;
     state.power = true;
-    lastLocalActionTime = Date.now();
     renderState();
-    publish({ power: true, mode: state.mode, temp: state.temp });
     showToast(btn.textContent + 'に切り替えました');
   });
 });
 
 document.getElementById('tempUp').addEventListener('click', () => {
-  state.temp = Math.min(31, state.temp + 1);
-  lastLocalActionTime = Date.now();
+  const temp = Math.min(31, state.temp + 1);
+  if (!publish({ temp })) return;
+  state.temp = temp;
   renderState();
-  publish({ temp: state.temp });
   showToast(state.temp + '℃に設定しました');
 });
 
 document.getElementById('tempDown').addEventListener('click', () => {
-  state.temp = Math.max(16, state.temp - 1);
-  lastLocalActionTime = Date.now();
+  const temp = Math.max(16, state.temp - 1);
+  if (!publish({ temp })) return;
+  state.temp = temp;
   renderState();
-  publish({ temp: state.temp });
   showToast(state.temp + '℃に設定しました');
 });
 
 el.powerfulSwitch.addEventListener('click', () => {
+  if (!publish({ powerful: !powerfulOn })) return;
   powerfulOn = !powerfulOn;
-  lastLocalActionTime = Date.now();
   renderState();
-  publish({ powerful: powerfulOn });
   showToast(powerfulOn ? 'パワフルONを送信しました' : 'パワフルOFFを送信しました');
 });
 
